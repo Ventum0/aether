@@ -1,0 +1,15 @@
+model TinyDecoder:
+  target: inference, cpu
+
+  embed: token_ids (1, 8) → hidden (1, 8, 64)
+  # Rotary / Position würde hier folgen
+
+  layer Block (2 times):
+    norm1: hidden → n1
+    attn: multi_head(n1, heads: 4, causal: true) → a
+    res1: hidden + a → r1
+    norm2: r1 → n2
+    ff: feed_forward(n2, width: 128, activation: gelu) → f
+    res2: r1 + f → hidden
+
+  final: hidden → logits (1, 8, 256)
