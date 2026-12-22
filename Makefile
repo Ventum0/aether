@@ -2,15 +2,15 @@ CC = gcc
 CFLAGS = -O3 -Wall -Wextra -std=c11
 LDFLAGS = -lm
 
-all: aether_transpiler runtime_test
+all: aether_parser aether_transpiler
+
+aether_parser: aether_parser.c
+	$(CC) $(CFLAGS) -o $@ $<
 
 aether_transpiler: aether_transpiler.c
 	$(CC) $(CFLAGS) -o $@ $<
 
-runtime_test: aether_runtime.c
-	$(CC) $(CFLAGS) -DTEST_RUNTIME -o $@ aether_runtime.c $(LDFLAGS)
-
 clean:
-	rm -f aether_transpiler runtime_test generated.c model
+	rm -f aether_parser aether_transpiler
 
 .PHONY: all clean
