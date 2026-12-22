@@ -1,0 +1,27 @@
+# Drei-Achsen-Beispiel (op / codec / schedule)
+
+model BitLinearExample {
+  target: inference
+
+  dim B, T, Din = 256, Dout = 256
+
+  codec BitNet5Trit {
+    # 5 Ternärgewichte pro Byte
+    # Decoder wird in Register-Tiles fusioniert
+  }
+
+  op bit_linear(
+    let x: Tensor[f16, (B, ~t: T, Din)],
+    let w: Tensor[f16, (Dout, Din)]
+  ) -> Tensor[f16, (B, ~t: T, Dout)]
+  where Din % 256 == 0, Dout % 256 == 0
+  {
+    # Reine Mathematik + STE
+    # Ternärisierung und matmul
+  }
+
+  schedule bit_linear on target::cpu {
+    tile: 64
+    # Hinweis für späteren MLIR-Lowering-Pass
+  }
+}

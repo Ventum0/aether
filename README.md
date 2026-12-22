@@ -1,46 +1,45 @@
-# Aether – C-Transpiler und Laufzeit
+# Aether – KI-native Sprache für leichte LLMs
 
-Aether ist eine kleine Sprache für leichte, effiziente Modelle.  
-Dieser Paket enthält alles, was nötig ist, um Aether-Code in schnellen C-Code zu übersetzen und auszuführen.
+Aether ist eine kleine, lesbare Sprache für leichtgewichtige, effiziente Sprachmodelle.  
+Sie folgt dem Ansatz von Kerno und setzt auf **MLIR** statt auf einen direkten C-Transpiler.
 
-## Inhalt
+## Warum MLIR statt C
 
-- `aether_transpiler.c` – Einfacher Transpiler (Aether → C)
-- `aether_runtime.h` / `aether_runtime.c` – Kernlaufzeit (Tensoren, Matmul, Attention-Grundlagen)
-- `examples/` – Beispiel-Aether-Dateien und generierter C-Code
-- `Makefile` – Bauen und Ausführen
+Ein direkter C-Transpiler verliert hohe Informationen (Shapes, Quantisierung, Tile-Struktur, Differenzierbarkeit) beim Absenken.  
+MLIR erlaubt progressive Lowering: Die gleichen benannten Dimensionen, `where`-Verträge, Codecs und Schedules bleiben als Dialekte erhalten, bis der Zielcode erzeugt wird. Das ermöglicht bessere Fusion, Tile-Optimierung und quantisierungsbewusste Codegenerierung.
 
-## Voraussetzungen
+## Übernommene Ansätze aus Kerno
 
-- C-Compiler (gcc oder clang)
-- Make
+- **Zero-Surprise Grammar**: Explizite `{}`-Blöcke
+- **Benannte Dimensionen** und Stage-0-Verträge (`where`)
+- **Drei-Achsen-Entkopplung**: `op` (Mathematik) × `codec` (Bit-Repräsentation) × `schedule` (Hardware)
+- **Gestufte Shape-Typen** und Jagged-Hinweise
+- **Strukturierte Diagnostik** für Agenten (zulässige Alternativen)
+- Mutable-Value-ähnliche Klarheit bei Mutation (ohne Lifetime-Annotationen)
 
-## Bauen
+## Syntax-Beispiel
 
-```bash
-make
+```
+model TinyDecoder {
+  dim Batch, Seq, DModel = 768, Heads = 12
+
+  op forward(
+    let x: Tensor[bf16, (Batch, ~t: Seq, DModel)]
+  ) -> Tensor[bf16, (Batch, ~t: Seq, DModel)]
+  where DModel % 256 == 0
+  {
+    // Layer-Logik
+  }
+}
 ```
 
-## Verwendung
+## Aktueller Stand
 
-1. Schreibe eine `.ae`-Datei (siehe `examples/tiny.ae`)
-2. Übersetze:
-   ```bash
-   ./aether_transpiler examples/tiny.ae > generated.c
-   ```
-3. Kompiliere und linke mit der Laufzeit:
-   ```bash
-   gcc -O3 -o model generated.c aether_runtime.c -lm
-   ./model
-   ```
+Dieses Repository enthält die Sprachdefinition und Beispiele im Kerno-nahen Stil.  
+Ein vollständiger MLIR-Frontend und Compiler ist noch nicht implementiert – der Entwurf ist jetzt aber auf diesen Weg ausgerichtet.
 
-## Einschränkungen (aktuelle Version)
+## Nächste Schritte (optional)
 
-- Nur Inferenz, CPU
-- Feste Formen (keine dynamischen Batch-Größen zur Laufzeit)
-- Grundoperationen: Embedding, Matmul, Residual, Softmax, GELU, einfaches Multi-Head-Attention
-- Der Transpiler ist absichtlich klein und leicht erweiterbar
-
-## Erweiterung
-
-Die Laufzeit ist in reinem C geschrieben. Neue Operationen können direkt in `aether_runtime.c` hinzugefügt werden. Der Transpiler erkennt einfache Muster und kann bei Bedarf erweitert werden.
+- MLIR-Dialekt für Tensoren, Shapes und Codecs
+- Einfacher Frontend-Parser → MLIR
+- Lowering-Pfade für CPU (über LLVM) und später GPU
