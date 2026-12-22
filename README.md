@@ -1,38 +1,33 @@
 # Aether – KI-native Sprache für leichte LLMs
 
-Aether ist eine kleine, lesbare Sprache für leichtgewichtige, effiziente Sprachmodelle.  
-Sie folgt dem Ansatz von Kerno und setzt auf **MLIR**.
+Aether ist eine kleine, lesbare Sprache für leichtgewichtige, effiziente Sprachmodelle (inspiriert von Kerno / KernoLM).  
+Sie setzt auf explizite Syntax, benannte Dimensionen, Stage-0-Verträge, Drei-Achsen-Trennung (op/codec/schedule) und eine C11-Implementierung mit BitNet-b1.58-Unterstützung.
 
-## Warum MLIR
+## Aktueller Stand (nach Integration der Gemini-Artefakte)
 
-Hohe Informationen (benannte Dimensionen, Quantisierungs-Codecs, Schedules, Differenzierbarkeit) bleiben bis zur Codegenerierung erhalten. Ein direkter C-Transpiler würde sie verlieren.
+Die Dateien aus dem Google-Drive-Ordner „aether“ (erstellt von Gemini am 22.12.2026) wurden gesichtet, angepasst und integriert:
 
-## Übernommene Ansätze aus Kerno
+- Vollständiger C11-Frontend-Parser mit AST, Stage-0-/MVS-Checks und JSON-Diagnostik
+- C11-Inferenz-Engine mit 5-Trit-Packing, SIMD (AVX2/NEON), Arena, INT8-KV-Cache, mmap-Lader
+- Beispielmodell `tinystories_bitnet.ae`
+- Exporter und Mobile-Build-Skript
 
-- Explizite `{}`-Blöcke (Zero-Surprise Grammar)
-- Benannte Dimensionen und `where`-Verträge
-- Drei-Achsen-Entkopplung: `op` × `codec` × `schedule`
-- Jagged-Hinweise und Alignment-Checks
-- Strukturierte Verträge für Agenten
+Details und bekannte Einschränkungen stehen in `STATUS.md` und `ROADMAP.md`.
 
-## Bauen
-
-```bash
-make
-```
-
-## Parser testen
+## Schnellstart
 
 ```bash
-./aether_parser examples/tiny.ae
-./aether_parser examples/bitlinear.ae
+make test
+make bench
 ```
 
-## Aktueller Stand
+Siehe die projektspezifische README unter der integrierten Struktur oder die Dateien in `frontend/`, `runtime/` etc.
 
-- Sprachdefinition und Beispiele
-- Minimaler Parser (`aether_parser.c`)
-- Design-Dokument (`DESIGN.md`)
-- C-Laufzeit als Referenz für einfache Operationen
+## Repository-Struktur (nach Integration)
 
-Ein vollständiger MLIR-Frontend (Dialekte + Lowering) ist noch nicht enthalten. Der Parser und die Spezifikation bilden die Grundlage dafür.
+- `frontend/aether_front.c` – Parser, Checker, MLIR-Text-Emitter
+- `runtime/aether_engine.c` – Inferenz-Engine
+- `examples/tinystories_bitnet.ae`
+- `tools/export_tinystories_aem.py`
+- `mobile/mobile_build.sh`
+- Ältere minimale Parser-/Runtime-Dateien bleiben als Referenz erhalten

@@ -1,0 +1,62 @@
+// examples/tinystories_bitnet.ae
+// Aether / KernoLM Referenzmodell: TinyStories BitNet b1.58 (5,77M Params, ~1,88 MB gepackt)
+
+dim B = 1, Seq = 512, DModel = 256, Dffn = 768
+dim Heads = 4, KVHeads = 2, DHead = 64
+
+// 1. Achse: Codec (5-Trit Basis-3 Packing: 3^5 = 243 <= 256 -> 1,625 bpw)
+codec BitNet5Trit[128] : StorageFormat[trit] {
+    // 26 Bytes pro 128 Ternärgewichte -> wird direkt in Register-Tiles fusioniert
+}
+
+// 2. Achse: Algorithmus (reine Mathematik + Stage-0-Alignment + Jagged Tensors)
+op bit_linear[B, Seq, DModel, Dffn](
+    let x: Tensor[f16, (B, ~t: Seq, DModel)],
+    let w: Tensor[trit, (Dffn, DModel)],
+) -> Tensor[f16, (B, ~t: Seq, Dffn)]
+where DModel % 256 == 0, Dffn % 256 == 0
+{
+    let gamma = mean(abs(w)) + 1e-6
+    let w_q   = ste(clamp(round(w / gamma), -1, 1), grad_pass: w)
+    let x_scale = max(abs(x), axis: DModel) / 127.0
+    let x_q     = ste(round(x / x_scale), grad_pass: x)
+    let acc     = matmul_t(x_q, w_q)
+    return cast[f16](cast[f32](acc) * x_scale * gamma)
+}
+
+op rms_norm_inplace(
+    inout x: Tensor[f16, (B, ~t: Seq, DModel)],
+    let   w: Tensor[f16, (DModel)],
+    let eps: f32 = 1e-6,
+)
+where DModel % 64 == 0
+{
+    parallel for (b, t) in (B, ~t) {
+        let row = x[b, t, :]
+        let inv_rms = rsqrt(mean(cast[f32](row) * cast[f32](row)) + eps)
+        x[b, t, :] = cast[f16](cast[f32](row) * inv_rms) * w
+    }
+}
+
+// 3. Achse: Hardware-Schedule (AVX2 / ARM NEON Tile-Plan + Codec-Bindung)
+schedule bit_linear_cpu for bit_linear on target::cpu_simd {
+    bind_codec(w, BitNet5Trit)
+    tile_m: 64
+    tile_n: 64
+    tile_k: 80
+    stages: 2
+}
+
+// Kompaktes Daten-Modul (Equinox-Stil, keine Klassenvererbung)
+module TinyStoriesBlock {
+    norm_att: RMSNorm
+    attn_gqa: GroupedQueryAttn
+    norm_ffn: RMSNorm
+    ffn_swiglu: BitLinearSwiGLU
+}
+
+// Eingebaute Stufe-3-Verifikation vor Training/Deployment
+verify "TinyStoriesBlock: Gradientenfluss und Sequenz-Kausalität" {
+    assert_grad_flow(min_norm: 1e-6)
+    assert_causal_invariance(seq_axis: Seq)
+}
