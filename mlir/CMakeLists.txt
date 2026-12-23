@@ -1,0 +1,21 @@
+# mlir/CMakeLists.txt — Bauplan fuer echten MLIR-Dialekt (erfordert lokales LLVM/MLIR)
+cmake_minimum_required(VERSION 3.20)
+project(AetherMLIR LANGUAGES CXX C)
+
+set(CMAKE_CXX_STANDARD 17)
+find_package(MLIR REQUIRED CONFIG)
+list(APPEND CMAKE_MODULE_PATH "${MLIR_CMAKE_DIR}")
+list(APPEND CMAKE_MODULE_PATH "${LLVM_CMAKE_DIR}")
+include(TableGen)
+include(AddMLIR)
+
+set(LLVM_TARGET_DEFINITIONS AetherOps.td)
+mlir_tablegen(AetherOps.h.inc -gen-op-decls)
+mlir_tablegen(AetherOps.cpp.inc -gen-op-defs)
+mlir_tablegen(AetherDialect.h.inc -gen-dialect-decls)
+mlir_tablegen(AetherDialect.cpp.inc -gen-dialect-defs)
+add_public_tablegen_target(AetherOpsIncGen)
+
+set(LLVM_TARGET_DEFINITIONS AetherPasses.td)
+mlir_tablegen(AetherPasses.h.inc -gen-pass-decls)
+add_public_tablegen_target(AetherPassesIncGen)
