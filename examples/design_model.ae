@@ -1,0 +1,27 @@
+// examples/design_model.ae — Exakt nach DESIGN.md (`model Name { ... }`, 4 MLIR-Dialekte, v0.3.0.1)
+model AetherLightweightLLM {
+    dim Batch = 1, Seq = 512, DModel = 768
+
+    codec BitNet5Trit[128] : StorageFormat[trit] {
+        const BYTES_PER_BLOCK = 26
+        encode(w) -> Bytes[26] { return w }
+        decode(raw) -> Vec[i8, 128] { return raw }
+    }
+
+    op forward(
+        let x: Tensor[bf16, (Batch, ~t: Seq, DModel)],
+    ) -> Tensor[bf16, (Batch, ~t: Seq, DModel)]
+    where DModel % 256 == 0
+    {
+        let h = bit_linear(x, w_proj)
+        return h
+    }
+
+    schedule forward on target::cpu {
+        bind_codec(w_proj, BitNet5Trit)
+        tile_m: 64
+        tile_n: 64
+        tile_k: 160
+        stages: 2
+    }
+}

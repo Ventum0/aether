@@ -1,0 +1,56 @@
+// examples/hybrid_slm.ae (KernoLM 3:1 GatedDeltaNet + MLA absorbed + DroplessMoE, v0.3.0.1)
+model HybridSLM {
+    dim B = 1, Seq = 2048, DModel = 2560, Heads = 20, KVHeads = 4, DHead = 128, DLatent = 512
+
+    codec NVFP4[16] : BlockQuantFormat[f4e2m1] {
+        const BYTES_PER_BLOCK = 9
+        rounding: StochasticRounding
+        transform: RandomHadamard
+        encode(w) -> Bytes[9] { return w }
+        decode(raw) -> Vec[f32, 16] { return raw }
+    }
+
+    op gated_deltanet_step(
+        let x: Tensor[bf16, (B, ~t: Seq, DModel)],
+        inout state: Tensor[bf16, (B, Heads, DHead, DHead)],
+    ) -> Tensor[bf16, (B, ~t: Seq, DModel)]
+    where DModel % 256 == 0, Heads % KVHeads == 0
+    {
+        let out = gdn_update(x, state)
+        return out
+    }
+
+    op mla_attn_step(
+        let x: Tensor[bf16, (B, ~t: Seq, DModel)],
+        let c_kv: Tensor[f8e4m3, (B, ~t: Seq, DLatent)],
+    ) -> Tensor[bf16, (B, ~t: Seq, DModel)]
+    where DLatent % 64 == 0
+    {
+        return mla_attend_absorbed(x, c_kv)
+    }
+
+    op dropless_moe_ffn(
+        let x: Tensor[bf16, (B, ~t: Seq, DModel)],
+    ) -> Tensor[bf16, (B, ~t: Seq, DModel)]
+    where DModel % 256 == 0
+    {
+        if DModel > 1024 {
+            return moe_route_topk(x, 4)
+        } else {
+            return dense_ffn(x)
+        }
+    }
+
+    schedule dropless_moe_ffn on target::cuda_sm100 {
+        bind_codec(w, NVFP4)
+        tile_m: 128
+        tile_n: 256
+        tile_k: 64
+        stages: 4
+    }
+
+    verify "HybridSLM: Kein stiller Null-Gradient" {
+        assert_grad_flow(min_norm: 1e-6)
+        assert_causal_invariance(seq_axis: Seq)
+    }
+}

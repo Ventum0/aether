@@ -1,0 +1,23 @@
+// examples/broken_contract.ae — Negativtest fuer v0.3.0.1 Frontend- & SMT-Diagnosen
+dim B = 1, Seq = 128, DModel = 256, Dffn = 5460, Heads = 5, KVHeads = 2
+
+op bad_op(
+    let x: Tensor[f16, (B, ~t: Seq, DModel)],
+    let y: Tensor[f16, (B, ~t: DModel, Dffn)],
+    sink buf: Tensor[f16, (B, DModel)],
+) -> Tensor[f16, (B, MissingDim)]
+where Dffn % 256 == 0, Heads % KVHeads == 0, UnknownWhereDim % 64 == 0
+{
+    x[0, 0, :] = x[0, 0, :] * 2
+    let z = consume(sink buf)
+    let bad_alias = swap(inout x, let x)
+    return buf
+}
+
+op no_return_op(let x: Tensor[f16, (B, DModel)]) -> Tensor[f16, (B, DModel)] {
+    let tmp = x * 2
+}
+
+schedule bad_sched for nonexistent_op on target::cpu_simd {
+    bind_codec(w, MissingCodec)
+}
